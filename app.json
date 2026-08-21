@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "e-NegosyoPH",
+    "slug": "e-negosyoph",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "enegosyoph",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "primaryColor": "#0F5132",
+    "android": {
+      "package": "ph.enegosyo.app",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#0F5132"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "ph.enegosyo.app",
+      "supportsTablet": false
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "eas": {}
+    }
+  }
+}

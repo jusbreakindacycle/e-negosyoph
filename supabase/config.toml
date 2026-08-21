@@ -1,0 +1,73 @@
+project_id = "e-negosyoph"
+
+[api]
+enabled = true
+port = 54321
+# ---------------------------------------------------------------------------
+# SECURITY-CRITICAL
+# ---------------------------------------------------------------------------
+# `private` is deliberately absent. Every helper function in the schema lives
+# there precisely so it is unreachable through the Data API:
+#
+#   private.is_business_member   -- the tenancy predicate
+#   private.require_member       -- the authorisation guard
+#   private.claim_command        -- the idempotency ledger
+#   private.active_business_limit-- the entitlement ceiling
+#
+# Adding "private" to this list would publish all of them as callable
+# PostgREST endpoints and hand the client the ability to bypass exactly the
+# checks they exist to enforce. Do not add it.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+# A hard ceiling on rows PostgREST will return, so a missing .limit() in
+# client code cannot pull an entire table onto a low-memory phone.
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.pooler]
+enabled = false
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+site_url = "enegosyoph://"
+additional_redirect_urls = ["enegosyoph://"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+# Sign-up is open: the product's whole premise is that a micro-entrepreneur
+# can open the app and get oriented without gatekeeping.
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# The sign-in flow is a typed six-digit code, not a magic link. A link means
+# leaving the app for a browser and hoping the deep link returns, which is
+# the least reliable step on a cheap Android phone.
+enable_confirmations = true
+secure_password_change = false
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 900
+
+[auth.sms]
+enable_signup = false
+enable_confirmations = false
+
+[analytics]
+enabled = false
