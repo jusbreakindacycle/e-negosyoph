@@ -5,29 +5,39 @@
  * returns it, and has no rule of its own (master specification section 17).
  *
  * ---------------------------------------------------------------------------
- * SCOPE DISCIPLINE FOR SLICE M1
+ * SCOPE DISCIPLINE FOR SLICE M1, AND WHAT M2 CHANGED
  * ---------------------------------------------------------------------------
- * These actions are about COMPLETING AND CONFIRMING THE PICTURE. They are
- * not a compliance determination.
+ * The generic pointer actions below (registration.business_name,
+ * registration.local_permit, registration.bir) are about COMPLETING AND
+ * CONFIRMING THE PICTURE, not a compliance determination. Telling an owner
+ * "you need a Mayor's Permit" is a regulatory claim that depends on their
+ * LGU, their activity, their legal form, and their size -- and until M2,
+ * e-NegosyoPH carried no verified requirement data for any LGU to back that
+ * claim with.
  *
- * That boundary is deliberate. Telling an owner "you need a Mayor's Permit"
- * is a regulatory claim that depends on their LGU, their activity, their
- * legal form, and their size -- and e-NegosyoPH does not yet carry verified
- * requirement data for any LGU. Requirement discovery is slice M2, and it
- * arrives with primary sources attached.
+ * M2 added exactly one sourced, dependency-ordered workflow (DTI Business
+ * Name Registration, then Pasig City's local permit chain -- see
+ * src/domain/requirements). Where that concrete data applies to a business,
+ * it supersedes the matching generic pointer here (see the
+ * hasTrackedDti/hasTrackedLocalPermit checks below); everyone else still
+ * gets the honest, unsourced-agency-pointer fallback. BIR has no concrete
+ * workflow yet and keeps its generic pointer regardless.
  *
- * So where an agency is named below, it is named as "the office that handles
- * this", with its official URL as the source for that navigational fact
- * only. Every such action carries requiresConfirmation and says out loud
- * that whether it applies has not been determined.
+ * So where an agency is named below without concrete backing, it is named
+ * as "the office that handles this", with its official URL as the source
+ * for that navigational fact only -- every such action still carries
+ * requiresConfirmation and says out loud that whether it applies has not
+ * been determined.
  *
  * The rule, restated: the product would rather say UNKNOWN than be
  * confidently wrong about someone's legal obligations.
  */
 
 import type { ActionCandidate, BusinessFacts } from "../types";
+import type { RequirementWithStatus } from "../requirements/types";
+import { buildRequirementActions } from "../requirements/actions";
 
-export const ACTIONS_VERSION = "actions@1.0.0";
+export const ACTIONS_VERSION = "actions@1.1.0";
 
 /**
  * Navigational references only. Each is the official site of the office that
@@ -39,9 +49,37 @@ const SOURCES = {
   lguNote: "Your city or municipal Business Permits and Licensing Office (BPLO)",
 } as const;
 
-export function buildActions(facts: BusinessFacts): ActionCandidate[] {
+/**
+ * `requirementsWithStatus` is optional and defaults to empty, preserving
+ * exact M1 behaviour for any caller not yet updated for M2 -- additive, not
+ * breaking.
+ *
+ * When it is non-empty, the concrete, sourced M2 requirement flow SUPERSEDES
+ * the matching M1 generic pointer for the one business/jurisdiction
+ * combination that now has real data:
+ *
+ *   - a tracked "dti_business_name_registration" requirement replaces the
+ *     generic "registration.business_name" pointer;
+ *   - any tracked requirement scoped to a specific municipality (i.e. an
+ *     LGU-specific one, not the national DTI item) replaces the generic
+ *     "registration.local_permit" pointer.
+ *
+ * "registration.bir" is untouched: BIR is out of M2's scope and keeps
+ * pointing at the generic BIR source until its own concrete workflow exists.
+ */
+export function buildActions(
+  facts: BusinessFacts,
+  requirementsWithStatus: readonly RequirementWithStatus[] = [],
+): ActionCandidate[] {
   const actions: ActionCandidate[] = [];
   const { businessId, state } = facts;
+
+  const hasTrackedDti = requirementsWithStatus.some(
+    (r) => r.requirement.code === "dti_business_name_registration",
+  );
+  const hasTrackedLocalPermit = requirementsWithStatus.some(
+    (r) => r.requirement.appliesMunicipalityCodes !== null,
+  );
 
   const add = (action: Omit<ActionCandidate, "businessId">) =>
     actions.push({ ...action, businessId });
@@ -167,7 +205,7 @@ export function buildActions(facts: BusinessFacts): ActionCandidate[] {
     unknownStateFacts.length === 0;
 
   if (profileComplete) {
-    if (state.hasDtiOrSecRegistration === "no") {
+    if (state.hasDtiOrSecRegistration === "no" && !hasTrackedDti) {
       add({
         id: "registration.business_name",
         domain: "registration",
@@ -188,7 +226,7 @@ export function buildActions(facts: BusinessFacts): ActionCandidate[] {
       });
     }
 
-    if (state.hasMayorsPermit === "no") {
+    if (state.hasMayorsPermit === "no" && !hasTrackedLocalPermit) {
       add({
         id: "registration.local_permit",
         domain: "registration",
@@ -227,6 +265,14 @@ export function buildActions(facts: BusinessFacts): ActionCandidate[] {
         requiresConfirmation: true,
         route: null,
       });
+    }
+
+    // The concrete M2 next-step prompt, if this business has any tracked
+    // requirements at all -- added here, before the review.profile
+    // fallback below, so its presence correctly prevents that fallback
+    // from firing when there is real work to point at.
+    for (const action of buildRequirementActions(businessId, requirementsWithStatus)) {
+      actions.push(action);
     }
 
     if (actions.length === 0) {

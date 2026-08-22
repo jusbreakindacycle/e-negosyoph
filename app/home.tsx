@@ -1,12 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 
 import { buildActions } from "@/domain/actions/actions";
 import { assessReadiness } from "@/domain/readiness/readiness";
+import { applicableRequirements, attachRequirementStatus } from "@/domain/requirements/graph";
 import type { ActionCandidate, ReadinessDimension, ReadinessLevel } from "@/domain/types";
+import type { RequirementWithStatus } from "@/domain/requirements/types";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useBusiness } from "@/features/businesses/BusinessProvider";
+import {
+  listRequirementDependencies,
+  listRequirements,
+  listRequirementStatuses,
+} from "@/features/requirements/api";
 import {
   Banner,
   Body,
@@ -38,10 +45,54 @@ export default function Home() {
   const { facts, loading, error, refresh } = useBusiness();
   const [signingOut, setSigningOut] = useState(false);
 
+  // Loaded separately from `facts`: the requirement catalogue is shared
+  // reference data, not per-business state, so it does not belong in
+  // BusinessProvider. A failure here must not break the rest of the
+  // dashboard -- it just falls back to M1's generic pointer actions, which
+  // is exactly the behaviour buildActions()/assessReadiness() already have
+  // for a business with no tracked requirements.
+  const [requirementsWithStatus, setRequirementsWithStatus] = useState<RequirementWithStatus[]>([]);
+
+  useEffect(() => {
+    if (!facts) {
+      // Deferred: see the queueMicrotask note on BusinessProvider's own
+      // mount effect for why a state update is never called synchronously
+      // from inside an effect body here.
+      queueMicrotask(() => setRequirementsWithStatus([]));
+      return;
+    }
+
+    let active = true;
+
+    Promise.all([listRequirements(), listRequirementDependencies(), listRequirementStatuses(facts.businessId)])
+      .then(([requirements, dependencies, statuses]) => {
+        if (!active) return;
+        const applicable = applicableRequirements(
+          {
+            categoryCode: facts.classification?.categoryCode ?? null,
+            cityMunicipalityCode: facts.location?.cityMunicipalityCode ?? null,
+          },
+          requirements,
+          dependencies,
+        );
+        setRequirementsWithStatus(attachRequirementStatus(applicable, dependencies, statuses));
+      })
+      .catch(() => {
+        if (active) setRequirementsWithStatus([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [facts]);
+
   const derived = useMemo(() => {
     if (!facts) return null;
-    return { readiness: assessReadiness(facts), actions: buildActions(facts) };
-  }, [facts]);
+    return {
+      readiness: assessReadiness(facts, requirementsWithStatus),
+      actions: buildActions(facts, requirementsWithStatus),
+    };
+  }, [facts, requirementsWithStatus]);
 
   if (loading && !facts) {
     return (

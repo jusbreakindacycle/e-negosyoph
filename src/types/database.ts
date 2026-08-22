@@ -262,6 +262,51 @@ export type AuditEventRow = {
   occurred_at: string;
 }
 
+// --- M2: requirement graph --------------------------------------------------
+
+export type RequirementFeeStatusDb = "known_fixed" | "known_by_scope" | "research_required";
+export type RequirementReviewStatusDb = "current" | "outdated" | "research_required";
+export type RequirementProgressDb = "not_started" | "in_progress" | "completed" | "archived";
+
+export type RequirementRow = {
+  code: string;
+  title: string;
+  why_matters: string;
+  applies_activity_categories: string[] | null;
+  applies_municipality_codes: string[] | null;
+  required_documents: string[];
+  required_information: string[];
+  submitted_to_agency: string;
+  authorized_actors: string[];
+  fee_status: RequirementFeeStatusDb;
+  fee_php: number | null;
+  fee_notes: string | null;
+  validity_days: number | null;
+  source_url: string;
+  source_agency: string;
+  effective_from: string | null;
+  rule_version: string;
+  last_reviewed: string;
+  review_status: RequirementReviewStatusDb;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RequirementDependencyRow = {
+  requirement_code: string;
+  depends_on_code: string;
+}
+
+export type RequirementStatusRow = {
+  business_id: string;
+  requirement_code: string;
+  status: RequirementProgressDb;
+  completed_at: string | null;
+  owner_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
@@ -298,6 +343,9 @@ export interface Database {
       plans: ReadOnly<PlanRow>;
       user_subscriptions: ReadOnly<UserSubscriptionRow>;
       audit_events: ReadOnly<AuditEventRow>;
+      requirements: ReadOnly<RequirementRow>;
+      requirement_dependencies: ReadOnly<RequirementDependencyRow>;
+      requirement_status: ReadOnly<RequirementStatusRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -356,6 +404,15 @@ export interface Database {
           p_complete_onboarding: boolean;
         };
         Returns: BusinessStateRow;
+      };
+      update_requirement_status: {
+        Args: {
+          p_business_id: string;
+          p_requirement_code: string;
+          p_status: RequirementProgressDb;
+          p_owner_notes: string | null;
+        };
+        Returns: RequirementStatusRow;
       };
     };
     Enums: Record<string, never>;

@@ -23,8 +23,9 @@ import type {
   ReadinessDimension,
   ReadinessLevel,
 } from "../types";
+import type { RequirementWithStatus } from "../requirements/types";
 
-export const READINESS_VERSION = "readiness@1.0.0";
+export const READINESS_VERSION = "readiness@1.1.0";
 
 function dimension(
   key: ReadinessDimension["key"],
@@ -35,7 +36,16 @@ function dimension(
   return { key, level, detail, missing };
 }
 
-export function assessReadiness(facts: BusinessFacts): BusinessReadiness {
+/**
+ * `requirementsWithStatus` is optional and defaults to empty, which
+ * preserves the exact M1 behaviour (local_requirements always UNKNOWN) for
+ * any caller that has not been updated to pass M2 requirement data — an
+ * additive change, not a breaking one.
+ */
+export function assessReadiness(
+  facts: BusinessFacts,
+  requirementsWithStatus: readonly RequirementWithStatus[] = [],
+): BusinessReadiness {
   const dimensions: ReadinessDimension[] = [];
 
   // --- identity -----------------------------------------------------------
@@ -172,10 +182,12 @@ export function assessReadiness(facts: BusinessFacts): BusinessReadiness {
   }
 
   // --- local requirements -------------------------------------------------
-  // Honest by construction: working out which local permits apply needs both
-  // a confirmed LGU and barangay-level reference data. The product has
-  // neither yet, so it says so rather than showing an empty checklist that
-  // looks like "nothing required".
+  // Honest by construction. Three distinct states, not two:
+  //   * location unconfirmed -> can't even ask the question yet;
+  //   * location confirmed but the requirement catalogue has nothing for
+  //     this business's city/activity -> genuinely UNKNOWN, not "ready";
+  //   * requirements loaded -> real progress, derived from actual statuses,
+  //     never a percentage (section 18).
   if (!location?.confirmedAt) {
     dimensions.push(
       dimension(
@@ -186,14 +198,59 @@ export function assessReadiness(facts: BusinessFacts): BusinessReadiness {
       ),
     );
   } else {
-    dimensions.push(
-      dimension(
-        "local_requirements",
-        "unknown",
-        "e-NegosyoPH does not yet carry verified requirement data for your LGU. It will not guess what your city requires.",
-        ["Verified LGU requirement data for your city or municipality"],
-      ),
+    // Scoped to LOCAL requirements only -- a requirement with
+    // appliesMunicipalityCodes === null (e.g. the national DTI business-name
+    // registration) is a real, nationally-applicable step, but it is not a
+    // fact about this business's LGU, so it must not be counted toward a
+    // dimension named "local requirements". It still appears in the
+    // dashboard's next-action prompt and the full checklist screen -- both
+    // work from the unfiltered list -- just not in this specific count.
+    const localOnly = requirementsWithStatus.filter(
+      (r) => r.requirement.appliesMunicipalityCodes !== null,
     );
+
+    if (localOnly.length === 0) {
+      dimensions.push(
+        dimension(
+          "local_requirements",
+          "unknown",
+          "e-NegosyoPH does not yet carry verified requirement data for your LGU. It will not guess what your city requires.",
+          ["Verified LGU requirement data for your city or municipality"],
+        ),
+      );
+    } else {
+      const completed = localOnly.filter((r) => r.status === "completed");
+      const started = localOnly.filter((r) => r.status !== "not_started");
+      const outstanding = localOnly.filter((r) => r.status !== "completed").map((r) => r.requirement.title);
+
+      if (completed.length === localOnly.length) {
+        dimensions.push(
+          dimension(
+            "local_requirements",
+            "ready",
+            `All ${localOnly.length} known local requirements are marked complete.`,
+          ),
+        );
+      } else if (started.length === 0) {
+        dimensions.push(
+          dimension(
+            "local_requirements",
+            "not_started",
+            `${localOnly.length} local requirement${localOnly.length === 1 ? "" : "s"} apply to your business. None have been started yet.`,
+            outstanding,
+          ),
+        );
+      } else {
+        dimensions.push(
+          dimension(
+            "local_requirements",
+            "in_progress",
+            `${completed.length} of ${localOnly.length} local requirements completed.`,
+            outstanding,
+          ),
+        );
+      }
+    }
   }
 
   // --- tax setup ----------------------------------------------------------
