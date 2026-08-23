@@ -216,6 +216,70 @@ describe("applicableRequirements — ordering guarantees", () => {
   });
 });
 
+describe("applicableRequirements / attachRequirementStatus — multi-parent convergence", () => {
+  // M2 closure follow-up: every seeded LGU chain so far is single-parent
+  // linear (A -> B -> C). Nothing in the seeded data exercises a
+  // requirement with more than one incoming dependency edge. This fixture
+  // is synthetic -- modeled on a real shape (a Fire Safety Certificate and
+  // a Sanitary Permit both feeding an Occupancy Permit) -- to prove the
+  // graph *implementation* already handles fan-in correctly, independent
+  // of whether any seeded LGU happens to need it yet.
+  const FIRE_SAFETY = requirement({ code: "fire_safety_certificate" });
+  const SANITARY = requirement({ code: "sanitary_permit" });
+  const OCCUPANCY = requirement({ code: "occupancy_permit" });
+
+  const CONVERGING_DEPENDENCIES: RequirementDependencyEdge[] = [
+    { requirementCode: "occupancy_permit", dependsOnCode: "fire_safety_certificate" },
+    { requirementCode: "occupancy_permit", dependsOnCode: "sanitary_permit" },
+  ];
+
+  it("orders the convergent requirement after BOTH of its parents, regardless of catalogue order", () => {
+    const shuffled = [OCCUPANCY, SANITARY, FIRE_SAFETY];
+    const result = applicableRequirements(
+      { categoryCode: null, cityMunicipalityCode: null },
+      shuffled,
+      CONVERGING_DEPENDENCIES,
+    );
+    const indexOf = (code: string) => result.findIndex((r) => r.code === code);
+
+    expect(indexOf("fire_safety_certificate")).toBeLessThan(indexOf("occupancy_permit"));
+    expect(indexOf("sanitary_permit")).toBeLessThan(indexOf("occupancy_permit"));
+  });
+
+  it("stays locked until BOTH parents are completed, listing only the outstanding one", () => {
+    const ordered = applicableRequirements(
+      { categoryCode: null, cityMunicipalityCode: null },
+      [FIRE_SAFETY, SANITARY, OCCUPANCY],
+      CONVERGING_DEPENDENCIES,
+    );
+    const statuses: RequirementStatusRecord[] = [
+      statusRecord({ requirementCode: "fire_safety_certificate", status: "completed", completedAt: "2026-08-01" }),
+    ];
+    const withStatus = attachRequirementStatus(ordered, CONVERGING_DEPENDENCIES, statuses);
+
+    const occupancy = withStatus.find((r) => r.requirement.code === "occupancy_permit");
+    expect(occupancy?.locked).toBe(true);
+    expect(occupancy?.blockedBy).toEqual(["sanitary_permit"]);
+  });
+
+  it("unlocks only once every parent is completed", () => {
+    const ordered = applicableRequirements(
+      { categoryCode: null, cityMunicipalityCode: null },
+      [FIRE_SAFETY, SANITARY, OCCUPANCY],
+      CONVERGING_DEPENDENCIES,
+    );
+    const statuses: RequirementStatusRecord[] = [
+      statusRecord({ requirementCode: "fire_safety_certificate", status: "completed", completedAt: "2026-08-01" }),
+      statusRecord({ requirementCode: "sanitary_permit", status: "completed", completedAt: "2026-08-02" }),
+    ];
+    const withStatus = attachRequirementStatus(ordered, CONVERGING_DEPENDENCIES, statuses);
+
+    const occupancy = withStatus.find((r) => r.requirement.code === "occupancy_permit");
+    expect(occupancy?.locked).toBe(false);
+    expect(occupancy?.blockedBy).toEqual([]);
+  });
+});
+
 describe("attachRequirementStatus — locking", () => {
   it("the first requirement in a fresh checklist is never locked", () => {
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
