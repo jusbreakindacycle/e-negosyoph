@@ -274,8 +274,11 @@ export default function BmbeScreen() {
 
       <Banner tone="info" title="Where this comes from">
         Republic Act 9178 (the BMBE Act). Asset threshold and Certificate of Authority validity
-        are corroborated across multiple sources; the primary DTI implementing rules could not be
-        read in this environment. Registration itself is free.
+        are verified against DTI Administrative Order No. 01, s. 2003, §§4(a) and 6(d).
+        Registration is routed through DTI Negosyo Centers per DTI Department Administrative
+        Order No. 16-01, s. 2016. Registration itself is free; whether a separate, older
+        LGU-level processing fee (once authorized up to ₱1,000) still applies under the current
+        Negosyo Center process has not been independently confirmed.
       </Banner>
 
       <Button

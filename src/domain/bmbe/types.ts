@@ -2,14 +2,22 @@
  * BMBE screening types.
  *
  * Same discipline as src/domain/requirements/types.ts: reference facts and
- * derived state are kept distinct. The eligibility rule here is drawn from
- * strong convergent secondary-source corroboration on the Barangay Micro
- * Business Enterprises Act (RA 9178) -- every primary source (the DOH-
- * adjacent DTI Administrative Order 01 s.2003 IRR, DTI's own guide PDFs)
- * hit the same PDF-extraction wall every LGU source did in M2. The ₱3M
- * asset threshold and the 2-year Certificate of Authority validity are
- * corroborated across 6+ independent sources with matching figures; the
- * exact wording of the land exclusion is not yet primary-verified.
+ * derived state are kept distinct. The eligibility rule implements the
+ * Barangay Micro Business Enterprises Act (RA 9178) as its Implementing
+ * Rules and Regulations define it in DTI Administrative Order No. 01,
+ * s. 2003. The ₱3M asset threshold (Section 4(a)) and the 2-year
+ * Certificate of Authority validity (Section 6(d)) are VERIFIED against
+ * this primary source. Registration authority itself is routed through
+ * Negosyo Centers per DTI Department Administrative Order No. 16-01,
+ * s. 2016, which supersedes AO 01 s.2003's Section 5 ("Place of
+ * Registration") -- the original City/Municipal Treasurer's Office is no
+ * longer the point of registration.
+ *
+ * Left RESEARCH_REQUIRED: AO 01 s.2003 Section 7 authorized LGUs to charge
+ * a registration-processing fee of up to ₱1,000. Likely moot now that
+ * registration routes through Negosyo Centers rather than an LGU
+ * Treasurer's Office, but that has not been independently confirmed --
+ * this app does not model or assert a BMBE registration fee.
  */
 
 export type BmbeLegalForm = "sole_proprietor" | "corporation" | "partnership" | "cooperative";

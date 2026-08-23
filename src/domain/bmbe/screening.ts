@@ -28,20 +28,14 @@ import type {
 export const BMBE_SCREENING_VERSION = "bmbe-screening@1.0.0";
 
 /**
- * ₱3,000,000, excluding land. Corroborated across 6+ independent secondary
- * sources with matching figures (a DTI-referencing guide, multiple legal
- * commentaries, a Scribd-hosted Certificate of Authority). The primary
- * source (DTI Administrative Order 01 s.2003, the IRR of RA 9178) could not
- * be read in this environment -- see the module doc comment. Treated as
- * reliable given the convergence, not primary-verified.
+ * ₱3,000,000, excluding land. VERIFIED against the primary source: DTI
+ * Administrative Order No. 01, s. 2003 (the IRR of RA 9178), Section 4(a).
  */
 export const BMBE_ASSET_THRESHOLD_PHP = 3_000_000;
 
 /**
- * 2 years from issuance, renewable for 2-year periods. The single most
- * consistently corroborated figure found in either this or the M2 LGU
- * research -- multiple independent sources with exact matching wording,
- * including a source describing an actual issued certificate.
+ * 2 years from issuance, renewable for 2-year periods. VERIFIED against the
+ * primary source: DTI Administrative Order No. 01, s. 2003, Section 6(d).
  */
 export const BMBE_CERTIFICATE_VALIDITY_YEARS = 2;
 

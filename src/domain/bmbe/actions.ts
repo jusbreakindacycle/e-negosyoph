@@ -14,8 +14,16 @@ import { bmbeCertificateExpiryDate } from "./screening";
 
 export const BMBE_ACTIONS_VERSION = "bmbe-actions@1.0.0";
 
-const DTI_BMBE_SOURCE =
-  "https://www.dti.gov.ph/ (Negosyo Center) — BMBE registration under RA 9178";
+// Split in two: the eligibility rule (asset threshold, certificate
+// validity) and where to actually register are governed by two different
+// DTI issuances -- the 2016 order supersedes only the 2003 order's place-of-
+// registration section, not its eligibility rule. Collapsing these into one
+// citation would misattribute which order says what.
+const BMBE_ELIGIBILITY_SOURCE =
+  "DTI Administrative Order No. 01, s. 2003, §§4(a) & 6(d) (RA 9178 IRR) — asset threshold and Certificate of Authority validity";
+const BMBE_REGISTRATION_SOURCE =
+  "DTI Department Administrative Order No. 16-01, s. 2016 — BMBE registration via Negosyo Centers (supersedes AO 01 s.2003 §5)";
+const DTI_BMBE_SOURCES = [BMBE_ELIGIBILITY_SOURCE, BMBE_REGISTRATION_SOURCE];
 
 export function buildBmbeActions(
   businessId: string,
@@ -37,7 +45,7 @@ export function buildBmbeActions(
         title: "See if your business may qualify for BMBE",
         reason:
           "BMBE registration is free and can exempt a small business from income tax and the minimum wage law, if it qualifies. A few questions about your business size can tell you whether it's worth looking into.",
-        sourceRefs: [DTI_BMBE_SOURCE],
+        sourceRefs: DTI_BMBE_SOURCES,
         missingData: [...missingFacts],
         evidenceStatus: "no_evidence_required",
         confidence: null,
@@ -66,7 +74,7 @@ export function buildBmbeActions(
         title: "Look into BMBE registration",
         reason:
           "Based on what you've told us, this business may qualify for BMBE registration -- this is not a certification, only the DTI can confirm it. Registration is free.",
-        sourceRefs: [DTI_BMBE_SOURCE],
+        sourceRefs: DTI_BMBE_SOURCES,
         missingData: [],
         evidenceStatus: "evidence_missing",
         confidence: null,
@@ -88,7 +96,7 @@ export function buildBmbeActions(
         domain: "compliance",
         title: "Track your BMBE application",
         reason: "You told us your BMBE application is in progress. Once DTI issues a Certificate of Authority, record it here.",
-        sourceRefs: [DTI_BMBE_SOURCE],
+        sourceRefs: DTI_BMBE_SOURCES,
         missingData: [],
         evidenceStatus: "evidence_missing",
         confidence: null,
@@ -113,7 +121,7 @@ export function buildBmbeActions(
         reason: `A BMBE Certificate of Authority is valid for 2 years from issuance. ${
           expiry ? `Yours was recorded as expiring ${expiry}.` : "Yours appears to have reached its validity period."
         } Renewal is a separate step DTI must confirm -- e-NegosyoPH cannot renew it for you.`,
-        sourceRefs: [DTI_BMBE_SOURCE],
+        sourceRefs: DTI_BMBE_SOURCES,
         missingData: [],
         evidenceStatus: "evidence_missing",
         confidence: null,
