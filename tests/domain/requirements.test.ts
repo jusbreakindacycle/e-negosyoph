@@ -26,6 +26,19 @@ import type { BusinessFacts } from "@/domain/types";
  *      if it were a confirmed number.
  */
 
+function statusRecord(
+  overrides: Partial<RequirementStatusRecord> & Pick<RequirementStatusRecord, "requirementCode" | "status">,
+): RequirementStatusRecord {
+  return {
+    completedAt: null,
+    identifierNumber: null,
+    issuedAt: null,
+    expirationDate: null,
+    evidenceSource: "user_entered",
+    ...overrides,
+  };
+}
+
 function requirement(overrides: Partial<Requirement> & { code: string }): Requirement {
   return {
     title: overrides.code,
@@ -214,7 +227,7 @@ describe("attachRequirementStatus — locking", () => {
   it("a requirement is locked until every dependency is completed", () => {
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
     const statuses: RequirementStatusRecord[] = [
-      { requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" },
+      statusRecord({ requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" }),
     ];
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
 
@@ -229,7 +242,7 @@ describe("attachRequirementStatus — locking", () => {
   it("reports completedAt only for a completed requirement", () => {
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
     const statuses: RequirementStatusRecord[] = [
-      { requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" },
+      statusRecord({ requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" }),
     ];
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
     expect(withStatus[0]?.completedAt).toBe("2026-08-01");
@@ -268,7 +281,7 @@ describe("buildRequirementActions", () => {
   it("returns nothing once every applicable requirement is completed", () => {
     const ordered = applicableRequirements(OTHER_CITY_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
     const statuses: RequirementStatusRecord[] = [
-      { requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" },
+      statusRecord({ requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" }),
     ];
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
     expect(buildRequirementActions("biz-1", withStatus)).toEqual([]);
@@ -296,7 +309,7 @@ describe("buildRequirementActions", () => {
     // barangay clearance (a research_required fee) as the next action.
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
     const statuses: RequirementStatusRecord[] = [
-      { requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" },
+      statusRecord({ requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" }),
     ];
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
     const [action] = buildRequirementActions("biz-1", withStatus);
@@ -364,8 +377,8 @@ describe("assessReadiness — local_requirements integrates the graph", () => {
   it("reports in_progress once at least one local requirement is completed but not all", () => {
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
     const statuses: RequirementStatusRecord[] = [
-      { requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" },
-      { requirementCode: "pasig_barangay_clearance", status: "completed", completedAt: "2026-08-02" },
+      statusRecord({ requirementCode: "dti_business_name_registration", status: "completed", completedAt: "2026-08-01" }),
+      statusRecord({ requirementCode: "pasig_barangay_clearance", status: "completed", completedAt: "2026-08-02" }),
     ];
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
     const readiness = assessReadiness(facts(PASIG_FOOD_FACTS), withStatus);
@@ -378,11 +391,9 @@ describe("assessReadiness — local_requirements integrates the graph", () => {
 
   it("reports ready when every local requirement is completed", () => {
     const ordered = applicableRequirements(PASIG_FOOD_FACTS, ALL_REQUIREMENTS, ALL_DEPENDENCIES);
-    const statuses: RequirementStatusRecord[] = ALL_REQUIREMENTS.map((r) => ({
-      requirementCode: r.code,
-      status: "completed" as const,
-      completedAt: "2026-08-01",
-    }));
+    const statuses: RequirementStatusRecord[] = ALL_REQUIREMENTS.map((r) =>
+      statusRecord({ requirementCode: r.code, status: "completed", completedAt: "2026-08-01" }),
+    );
     const withStatus = attachRequirementStatus(ordered, ALL_DEPENDENCIES, statuses);
     const readiness = assessReadiness(facts(PASIG_FOOD_FACTS), withStatus);
     const local = readiness.dimensions.find((d) => d.key === "local_requirements");

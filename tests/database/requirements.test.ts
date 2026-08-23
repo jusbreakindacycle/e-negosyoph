@@ -432,3 +432,140 @@ describe("multi-LGU — tenancy and dependency enforcement re-confirmed for Maka
     expect(rows[0]?.status).toBe("completed");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Phase C.1 (M2 closure follow-up): identifiers and lifecycle dates
+// ---------------------------------------------------------------------------
+
+describe("record_requirement_evidence", () => {
+  it("REJECTS recording evidence before the requirement has ever been touched", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+
+    await expectError(
+      client,
+      () =>
+        client.query(
+          `select public.record_requirement_evidence($1, $2, 'DTI-001', '2026-01-01', null)`,
+          [businessId, "dti_business_name_registration"],
+        ),
+      "requirement_status_not_found",
+    );
+  });
+
+  it("SUCCEEDS recording an identifier and issue date once a status row exists", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+
+    await client.query("select public.update_requirement_status($1, $2, 'in_progress', null)", [
+      businessId,
+      "dti_business_name_registration",
+    ]);
+
+    const { rows } = await client.query<{
+      identifier_number: string;
+      issued_date: string;
+      expiration_date: string | null;
+      evidence_source: string;
+    }>(
+      `select * from public.record_requirement_evidence($1, $2, 'DTI-2026-00123', '2026-01-15', '2031-01-15')`,
+      [businessId, "dti_business_name_registration"],
+    );
+    expect(rows[0]?.identifier_number).toBe("DTI-2026-00123");
+    expect(rows[0]?.evidence_source).toBe("user_entered");
+  });
+
+  it("allows every field to be optional -- omitting all of them is not an error", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+
+    await client.query("select public.update_requirement_status($1, $2, 'in_progress', null)", [
+      businessId,
+      "dti_business_name_registration",
+    ]);
+
+    const { rows } = await client.query<{ identifier_number: string | null }>(
+      `select * from public.record_requirement_evidence($1, $2, null, null, null)`,
+      [businessId, "dti_business_name_registration"],
+    );
+    expect(rows[0]?.identifier_number).toBeNull();
+  });
+
+  it("rejects an expiration date before the issued date", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+
+    await client.query("select public.update_requirement_status($1, $2, 'in_progress', null)", [
+      businessId,
+      "dti_business_name_registration",
+    ]);
+
+    await expectError(
+      client,
+      () =>
+        client.query(
+          `select public.record_requirement_evidence($1, $2, 'DTI-001', '2026-06-01', '2026-01-01')`,
+          [businessId, "dti_business_name_registration"],
+        ),
+      "invalid_evidence_dates",
+    );
+  });
+
+  it("User B cannot record evidence on User A's requirement", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+    await client.query("select public.update_requirement_status($1, $2, 'in_progress', null)", [
+      businessId,
+      "dti_business_name_registration",
+    ]);
+
+    await asAdmin(client);
+    const stranger = await createUser(client, `stranger-${uuid()}@test.invalid`);
+    await asUser(client, stranger);
+
+    await expectError(
+      client,
+      () =>
+        client.query(
+          `select public.record_requirement_evidence($1, $2, 'DTI-001', '2026-01-01', null)`,
+          [businessId, "dti_business_name_registration"],
+        ),
+      "not_authorized",
+    );
+  });
+
+  it("anon cannot call it at all", async () => {
+    const { businessId } = await seedOwnerWithBusiness();
+    await asAnon(client);
+
+    await expectError(
+      client,
+      () =>
+        client.query(
+          `select public.record_requirement_evidence($1, $2, 'DTI-001', '2026-01-01', null)`,
+          [businessId, "dti_business_name_registration"],
+        ),
+      "permission denied",
+    );
+  });
+
+  it("writes an audit_events row with domain = requirements", async () => {
+    const { owner, businessId } = await seedOwnerWithBusiness();
+    await asUser(client, owner);
+    await client.query("select public.update_requirement_status($1, $2, 'in_progress', null)", [
+      businessId,
+      "dti_business_name_registration",
+    ]);
+    await client.query(
+      `select public.record_requirement_evidence($1, $2, 'DTI-001', '2026-01-01', null)`,
+      [businessId, "dti_business_name_registration"],
+    );
+
+    const { rows } = await client.query<{ action: string; domain: string }>(
+      "select action, domain from public.audit_events where business_id = $1 and action = 'requirement_evidence.recorded'",
+      [businessId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.domain).toBe("requirements");
+  });
+});

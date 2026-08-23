@@ -143,6 +143,10 @@ export function attachRequirementStatus(
       locked: blockedBy.length > 0,
       blockedBy,
       completedAt: statusByCode.get(requirement.code)?.completedAt ?? null,
+      identifierNumber: statusByCode.get(requirement.code)?.identifierNumber ?? null,
+      issuedAt: statusByCode.get(requirement.code)?.issuedAt ?? null,
+      expirationDate: statusByCode.get(requirement.code)?.expirationDate ?? null,
+      evidenceSource: "user_entered",
     };
   });
 }

@@ -102,6 +102,25 @@ export async function listRequirementDependencies(): Promise<RequirementDependen
   );
 }
 
+function toStatusRecord(row: {
+  requirement_code: string;
+  status: RequirementProgress;
+  completed_at: string | null;
+  identifier_number: string | null;
+  issued_date: string | null;
+  expiration_date: string | null;
+}): RequirementStatusRecord {
+  return {
+    requirementCode: row.requirement_code,
+    status: row.status,
+    completedAt: row.completed_at,
+    identifierNumber: row.identifier_number,
+    issuedAt: row.issued_date,
+    expirationDate: row.expiration_date,
+    evidenceSource: "user_entered",
+  };
+}
+
 export async function listRequirementStatuses(
   businessId: string,
 ): Promise<RequirementStatusRecord[]> {
@@ -110,15 +129,11 @@ export async function listRequirementStatuses(
       withTimeout(async () => {
         const { data, error } = await supabase
           .from("requirement_status")
-          .select("requirement_code, status, completed_at")
+          .select("requirement_code, status, completed_at, identifier_number, issued_date, expiration_date")
           .eq("business_id", businessId);
 
         if (error) throw toDomainError(error);
-        return (data ?? []).map((row) => ({
-          requirementCode: row.requirement_code,
-          status: row.status,
-          completedAt: row.completed_at,
-        }));
+        return (data ?? []).map(toStatusRecord);
       }, TIMEOUTS.read),
     { idempotent: true },
   );
@@ -147,11 +162,51 @@ export async function updateRequirementStatus(
     });
 
     if (error) throw toDomainError(error);
-    const row = data as { requirement_code: string; status: RequirementProgress; completed_at: string | null };
-    return {
-      requirementCode: row.requirement_code,
-      status: row.status,
-      completedAt: row.completed_at,
-    };
+    return toStatusRecord(
+      data as {
+        requirement_code: string;
+        status: RequirementProgress;
+        completed_at: string | null;
+        identifier_number: string | null;
+        issued_date: string | null;
+        expiration_date: string | null;
+      },
+    );
+  }, TIMEOUTS.write);
+}
+
+/**
+ * Records an owner-entered identifier and lifecycle dates for a requirement
+ * already being tracked (i.e., a requirement_status row must already exist
+ * -- see the migration's own reasoning). Never verified against the issuing
+ * agency; evidenceSource stays 'user_entered'.
+ */
+export async function recordRequirementEvidence(
+  businessId: string,
+  requirementCode: string,
+  identifierNumber: string | null,
+  issuedAt: string | null,
+  expirationDate: string | null,
+): Promise<RequirementStatusRecord> {
+  return withTimeout(async () => {
+    const { data, error } = await supabase.rpc("record_requirement_evidence", {
+      p_business_id: businessId,
+      p_requirement_code: requirementCode,
+      p_identifier_number: identifierNumber,
+      p_issued_date: issuedAt,
+      p_expiration_date: expirationDate,
+    });
+
+    if (error) throw toDomainError(error);
+    return toStatusRecord(
+      data as {
+        requirement_code: string;
+        status: RequirementProgress;
+        completed_at: string | null;
+        identifier_number: string | null;
+        issued_date: string | null;
+        expiration_date: string | null;
+      },
+    );
   }, TIMEOUTS.write);
 }

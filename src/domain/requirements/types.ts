@@ -60,13 +60,30 @@ export interface RequirementDependencyEdge {
   dependsOnCode: string;
 }
 
-export interface RequirementStatusRecord {
+/**
+ * Phase C.1 (M2 closure follow-up): identifiers and lifecycle dates the
+ * owner may optionally record once a requirement is being tracked. Every
+ * field is nullable by design -- a requirement may legitimately have no
+ * useful reference number, and none of this is ever auto-calculated (see
+ * the migration's own reasoning: unlike BMBE's single well-sourced 2-year
+ * rule, this catalogue spans many requirements with mostly unverified
+ * validity periods).
+ */
+export interface RequirementEvidence {
+  identifierNumber: string | null;
+  issuedAt: string | null;
+  expirationDate: string | null;
+  /** Always 'user_entered' for now -- see the evidence_source CHECK constraint. */
+  evidenceSource: "user_entered";
+}
+
+export interface RequirementStatusRecord extends RequirementEvidence {
   requirementCode: string;
   status: RequirementProgress;
   completedAt: string | null;
 }
 
-export interface RequirementWithStatus {
+export interface RequirementWithStatus extends RequirementEvidence {
   requirement: Requirement;
   status: RequirementProgress;
   /** True when at least one dependency is not yet completed. */

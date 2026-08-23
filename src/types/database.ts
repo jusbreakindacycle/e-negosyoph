@@ -305,6 +305,13 @@ export type RequirementStatusRow = {
   status: RequirementProgressDb;
   completed_at: string | null;
   owner_notes: string | null;
+  // Phase C.1 (M2 closure follow-up): owner-entered, optional, never
+  // auto-calculated. See the migration's own reasoning for why
+  // expiration_date is not derived the way BMBE's is.
+  identifier_number: string | null;
+  issued_date: string | null;
+  expiration_date: string | null;
+  evidence_source: EvidenceSourceDb;
   created_at: string;
   updated_at: string;
 }
@@ -444,6 +451,16 @@ export interface Database {
           p_requirement_code: string;
           p_status: RequirementProgressDb;
           p_owner_notes: string | null;
+        };
+        Returns: RequirementStatusRow;
+      };
+      record_requirement_evidence: {
+        Args: {
+          p_business_id: string;
+          p_requirement_code: string;
+          p_identifier_number: string | null;
+          p_issued_date: string | null;
+          p_expiration_date: string | null;
         };
         Returns: RequirementStatusRow;
       };

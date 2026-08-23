@@ -9,6 +9,7 @@ import {
   listRequirementDependencies,
   listRequirements,
   listRequirementStatuses,
+  recordRequirementEvidence,
   updateRequirementStatus,
 } from "@/features/requirements/api";
 import { toDomainError } from "@/lib/errors";
@@ -22,6 +23,7 @@ import {
   Screen,
   Stack,
   StatusPill,
+  TextField,
   Title,
 } from "@/ui/components";
 
@@ -87,6 +89,31 @@ export default function RequirementsScreen() {
     }
   }
 
+  async function handleSaveEvidence(
+    requirementCode: string,
+    identifierNumber: string,
+    issuedAt: string,
+    expirationDate: string,
+  ) {
+    if (!facts) return;
+    setUpdatingCode(requirementCode);
+    setError(null);
+    try {
+      await recordRequirementEvidence(
+        facts.businessId,
+        requirementCode,
+        identifierNumber.trim() || null,
+        issuedAt.trim() || null,
+        expirationDate.trim() || null,
+      );
+      await load();
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setUpdatingCode(null);
+    }
+  }
+
   if (!facts) {
     return (
       <Screen scroll={false}>
@@ -132,6 +159,9 @@ export default function RequirementsScreen() {
             step={index + 1}
             busy={updatingCode === item.requirement.code}
             onMark={(status) => void handleMark(item, status)}
+            onSaveEvidence={(identifierNumber, issuedAt, expirationDate) =>
+              void handleSaveEvidence(item.requirement.code, identifierNumber, issuedAt, expirationDate)
+            }
           />
         ))
       )}
@@ -158,13 +188,23 @@ function RequirementCard({
   step,
   busy,
   onMark,
+  onSaveEvidence,
 }: {
   item: RequirementWithStatus;
   step: number;
   busy: boolean;
   onMark: (status: "in_progress" | "completed") => void;
+  onSaveEvidence: (identifierNumber: string, issuedAt: string, expirationDate: string) => void;
 }) {
   const { requirement, status, locked, blockedBy } = item;
+
+  // Phase C.1: an owner may optionally record what's printed on a permit
+  // once they've actually started or completed it -- never required, never
+  // uploaded, never verified against the issuing agency (see the migration's
+  // own comment on evidence_source).
+  const [identifierNumber, setIdentifierNumber] = useState(item.identifierNumber ?? "");
+  const [issuedAt, setIssuedAt] = useState(item.issuedAt ?? "");
+  const [expirationDate, setExpirationDate] = useState(item.expirationDate ?? "");
 
   return (
     <Card>
@@ -231,6 +271,40 @@ function RequirementCard({
               />
             ) : null}
             <Button label="Mark as completed" busy={busy} onPress={() => onMark("completed")} />
+          </Stack>
+        ) : null}
+
+        {!locked && status !== "not_started" ? (
+          <Stack gap={8}>
+            <Caption>Record your permit or certificate (optional)</Caption>
+            <Body>
+              Not required to use e-NegosyoPH. This is your own record — nothing here is verified
+              against the issuing agency.
+            </Body>
+            <TextField
+              label="Permit / certificate number"
+              value={identifierNumber}
+              onChangeText={setIdentifierNumber}
+              placeholder="Optional"
+            />
+            <TextField
+              label="Date issued (YYYY-MM-DD)"
+              value={issuedAt}
+              onChangeText={setIssuedAt}
+              placeholder="Optional"
+            />
+            <TextField
+              label="Expiration date (YYYY-MM-DD), if known"
+              value={expirationDate}
+              onChangeText={setExpirationDate}
+              placeholder="Optional"
+            />
+            <Button
+              label="Save details"
+              variant="secondary"
+              busy={busy}
+              onPress={() => onSaveEvidence(identifierNumber, issuedAt, expirationDate)}
+            />
           </Stack>
         ) : null}
       </Stack>
