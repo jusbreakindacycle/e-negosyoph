@@ -3,8 +3,11 @@ import { View } from "react-native";
 import { router } from "expo-router";
 
 import { buildActions } from "@/domain/actions/actions";
+import type { BmbeActionsInput } from "@/domain/actions/actions";
 import { assessReadiness } from "@/domain/readiness/readiness";
+import type { BmbeReadinessInput } from "@/domain/readiness/readiness";
 import { applicableRequirements, attachRequirementStatus } from "@/domain/requirements/graph";
+import { screenBmbeEligibility, deriveBmbeLifecycleStatus } from "@/domain/bmbe/screening";
 import type { ActionCandidate, ReadinessDimension, ReadinessLevel } from "@/domain/types";
 import type { RequirementWithStatus } from "@/domain/requirements/types";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -14,6 +17,7 @@ import {
   listRequirements,
   listRequirementStatuses,
 } from "@/features/requirements/api";
+import { loadBmbeStatus, loadServerTime } from "@/features/bmbe/api";
 import {
   Banner,
   Body,
@@ -86,13 +90,65 @@ export default function Home() {
     };
   }, [facts]);
 
+  // Same reasoning as the requirement catalogue above: loaded separately,
+  // failure falls back to null (screening simply appears as "not started
+  // yet" rather than breaking the dashboard).
+  const [bmbe, setBmbe] = useState<BmbeActionsInput | null>(null);
+  const [bmbeReadiness, setBmbeReadiness] = useState<BmbeReadinessInput | null>(null);
+
+  useEffect(() => {
+    if (!facts) {
+      queueMicrotask(() => {
+        setBmbe(null);
+        setBmbeReadiness(null);
+      });
+      return;
+    }
+
+    let active = true;
+
+    Promise.all([loadBmbeStatus(facts.businessId), loadServerTime()])
+      .then(([record, serverNow]) => {
+        if (!active) return;
+
+        const screeningFacts = {
+          legalForm: record?.legalForm ?? null,
+          estimatedTotalAssetsPhp: record?.estimatedTotalAssetsPhp ?? null,
+          isBranchOrSubsidiaryOfLargeEnterprise: record?.isBranchOrSubsidiaryOfLargeEnterprise ?? "unknown",
+        };
+        const screened = screenBmbeEligibility(screeningFacts);
+        // A saved record's own eligibility_status is authoritative once an
+        // owner action (application_in_progress/verified) has moved past
+        // screening -- re-running screenBmbeEligibility would otherwise
+        // report only unknown/potentially_eligible/not_eligible and
+        // silently erase that owner-recorded progress.
+        const baseStatus = record?.eligibilityStatus ?? screened.status;
+        const lifecycleStatus = record
+          ? deriveBmbeLifecycleStatus({ ...record, eligibilityStatus: baseStatus }, serverNow)
+          : "unknown";
+
+        setBmbe({ record, lifecycleStatus, missingFacts: screened.missingFacts });
+        setBmbeReadiness({ status: lifecycleStatus, missingFacts: screened.missingFacts });
+      })
+      .catch(() => {
+        if (active) {
+          setBmbe(null);
+          setBmbeReadiness(null);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [facts]);
+
   const derived = useMemo(() => {
     if (!facts) return null;
     return {
-      readiness: assessReadiness(facts, requirementsWithStatus),
-      actions: buildActions(facts, requirementsWithStatus),
+      readiness: assessReadiness(facts, requirementsWithStatus, bmbeReadiness),
+      actions: buildActions(facts, requirementsWithStatus, bmbe),
     };
-  }, [facts, requirementsWithStatus]);
+  }, [facts, requirementsWithStatus, bmbe, bmbeReadiness]);
 
   if (loading && !facts) {
     return (
@@ -274,6 +330,7 @@ const DIMENSION_LABELS: Record<ReadinessDimension["key"], string> = {
   registration: "Registration",
   local_requirements: "Local requirements",
   tax_setup: "Tax setup",
+  bmbe: "BMBE",
 };
 
 function DimensionRow({ dimension }: { dimension: ReadinessDimension }) {

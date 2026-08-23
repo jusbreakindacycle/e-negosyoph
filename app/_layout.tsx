@@ -30,6 +30,7 @@ export default function RootLayout() {
             <Stack.Screen name="business/new" options={{ title: "New business" }} />
             <Stack.Screen name="business/profile" options={{ title: "Business profile" }} />
             <Stack.Screen name="business/requirements" options={{ title: "Registration Roadmap" }} />
+            <Stack.Screen name="business/bmbe" options={{ title: "BMBE Screening" }} />
             <Stack.Screen name="onboarding/activity" options={{ title: "What you do" }} />
             <Stack.Screen name="onboarding/category" options={{ title: "Your category" }} />
             <Stack.Screen name="onboarding/location" options={{ title: "Your location" }} />

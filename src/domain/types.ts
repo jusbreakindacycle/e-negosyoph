@@ -142,7 +142,8 @@ export type ReadinessDimensionKey =
   | "location"
   | "registration"
   | "local_requirements"
-  | "tax_setup";
+  | "tax_setup"
+  | "bmbe";
 
 export interface ReadinessDimension {
   key: ReadinessDimensionKey;

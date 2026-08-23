@@ -36,8 +36,10 @@
 import type { ActionCandidate, BusinessFacts } from "../types";
 import type { RequirementWithStatus } from "../requirements/types";
 import { buildRequirementActions } from "../requirements/actions";
+import type { BmbeEligibilityStatus, BmbeStatusRecord } from "../bmbe/types";
+import { buildBmbeActions } from "../bmbe/actions";
 
-export const ACTIONS_VERSION = "actions@1.1.0";
+export const ACTIONS_VERSION = "actions@1.2.0";
 
 /**
  * Navigational references only. Each is the official site of the office that
@@ -67,9 +69,16 @@ const SOURCES = {
  * "registration.bir" is untouched: BIR is out of M2's scope and keeps
  * pointing at the generic BIR source until its own concrete workflow exists.
  */
+export interface BmbeActionsInput {
+  record: BmbeStatusRecord | null;
+  lifecycleStatus: BmbeEligibilityStatus;
+  missingFacts: readonly string[];
+}
+
 export function buildActions(
   facts: BusinessFacts,
   requirementsWithStatus: readonly RequirementWithStatus[] = [],
+  bmbe: BmbeActionsInput | null = null,
 ): ActionCandidate[] {
   const actions: ActionCandidate[] = [];
   const { businessId, state } = facts;
@@ -273,6 +282,21 @@ export function buildActions(
     // from firing when there is real work to point at.
     for (const action of buildRequirementActions(businessId, requirementsWithStatus)) {
       actions.push(action);
+    }
+
+    // BMBE is opt-in, so it never blocks profileComplete and never
+    // suppresses review.profile below on its own -- an untouched BMBE
+    // screening (missingFacts) is deliberately low priority, not treated
+    // as "real work outstanding" the way an incomplete requirement is.
+    if (bmbe) {
+      for (const action of buildBmbeActions(
+        businessId,
+        bmbe.record,
+        bmbe.lifecycleStatus,
+        bmbe.missingFacts,
+      )) {
+        actions.push(action);
+      }
     }
 
     if (actions.length === 0) {

@@ -60,7 +60,9 @@ export type AuditDomain =
   | "onboarding"
   | "classification"
   | "location"
-  | "business_state";
+  | "business_state"
+  | "requirements"
+  | "bmbe";
 
 export type ReferenceCoverageDb = "none" | "partial" | "complete";
 export type ReferenceVerificationDb = "unverified" | "spot_checked" | "verified";
@@ -307,6 +309,36 @@ export type RequirementStatusRow = {
   updated_at: string;
 }
 
+// --- M3: BMBE screening ------------------------------------------------------
+
+export type BmbeLegalFormDb = "sole_proprietor" | "corporation" | "partnership" | "cooperative";
+export type BmbeEligibilityStatusDb =
+  | "unknown"
+  | "potentially_eligible"
+  | "not_eligible_based_on_known_facts"
+  | "application_in_progress"
+  | "verified"
+  | "expired_needs_review";
+export type EvidenceSourceDb =
+  | "user_entered"
+  | "document_provided"
+  | "authority_verified"
+  | "integration_verified";
+
+export type BusinessBmbeStatusRow = {
+  business_id: string;
+  legal_form: BmbeLegalFormDb | null;
+  estimated_total_assets_php: number | null;
+  is_branch_or_subsidiary_of_large_enterprise: FactAnswerDb;
+  eligibility_status: BmbeEligibilityStatusDb;
+  certificate_number: string | null;
+  issued_at: string | null;
+  evidence_source: EvidenceSourceDb;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
@@ -346,6 +378,7 @@ export interface Database {
       requirements: ReadOnly<RequirementRow>;
       requirement_dependencies: ReadOnly<RequirementDependencyRow>;
       requirement_status: ReadOnly<RequirementStatusRow>;
+      business_bmbe_status: ReadOnly<BusinessBmbeStatusRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -413,6 +446,31 @@ export interface Database {
           p_owner_notes: string | null;
         };
         Returns: RequirementStatusRow;
+      };
+      save_bmbe_facts: {
+        Args: {
+          p_business_id: string;
+          p_expected_version: number;
+          p_legal_form: BmbeLegalFormDb | null;
+          p_estimated_total_assets_php: number | null;
+          p_is_branch_or_subsidiary_of_large_enterprise: FactAnswerDb;
+          p_eligibility_status: BmbeEligibilityStatusDb;
+        };
+        Returns: BusinessBmbeStatusRow;
+      };
+      record_bmbe_progress: {
+        Args: {
+          p_business_id: string;
+          p_expected_version: number;
+          p_eligibility_status: BmbeEligibilityStatusDb;
+          p_certificate_number: string | null;
+          p_issued_at: string | null;
+        };
+        Returns: BusinessBmbeStatusRow;
+      };
+      current_server_time: {
+        Args: Record<string, never>;
+        Returns: string;
       };
     };
     Enums: Record<string, never>;

@@ -24,8 +24,15 @@ import type {
   ReadinessLevel,
 } from "../types";
 import type { RequirementWithStatus } from "../requirements/types";
+import type { BmbeEligibilityStatus } from "../bmbe/types";
 
-export const READINESS_VERSION = "readiness@1.1.0";
+export const READINESS_VERSION = "readiness@1.2.0";
+
+export interface BmbeReadinessInput {
+  status: BmbeEligibilityStatus;
+  /** From screenBmbeEligibility(facts).missingFacts -- only meaningful when status is 'unknown'. */
+  missingFacts: readonly string[];
+}
 
 function dimension(
   key: ReadinessDimension["key"],
@@ -45,6 +52,7 @@ function dimension(
 export function assessReadiness(
   facts: BusinessFacts,
   requirementsWithStatus: readonly RequirementWithStatus[] = [],
+  bmbe: BmbeReadinessInput | null = null,
 ): BusinessReadiness {
   const dimensions: ReadinessDimension[] = [];
 
@@ -277,6 +285,40 @@ export function assessReadiness(
     );
   }
 
+  // --- BMBE -----------------------------------------------------------
+  // Opt-in and free-standing: a business that has never touched BMBE
+  // screening is UNKNOWN, not "not_started" -- there is no onboarding step
+  // that requires it, unlike identity/activity/location.
+  if (!bmbe || bmbe.status === "unknown") {
+    dimensions.push(
+      dimension(
+        "bmbe",
+        "unknown",
+        "We haven't screened this business for BMBE eligibility yet. It's optional and free to check.",
+        bmbe ? [...bmbe.missingFacts] : [],
+      ),
+    );
+  } else {
+    const bmbeDetailByStatus: Record<Exclude<BmbeEligibilityStatus, "unknown">, [ReadinessLevel, string]> = {
+      potentially_eligible: [
+        "almost_ready",
+        "Based on what you told us, this business may qualify for BMBE. Only the DTI can confirm it.",
+      ],
+      not_eligible_based_on_known_facts: [
+        "ready",
+        "Not currently eligible for BMBE based on what you told us. Nothing further to do here unless your facts change.",
+      ],
+      application_in_progress: ["in_progress", "Your BMBE application is in progress."],
+      verified: ["ready", "Your BMBE Certificate of Authority is on record and current."],
+      expired_needs_review: [
+        "needs_attention",
+        "Your recorded BMBE Certificate of Authority has passed its 2-year validity period and needs review.",
+      ],
+    };
+    const [level, detail] = bmbeDetailByStatus[bmbe.status];
+    dimensions.push(dimension("bmbe", level, detail));
+  }
+
   return { dimensions, headline: buildHeadline(dimensions) };
 }
 
@@ -286,7 +328,11 @@ export function assessReadiness(
  */
 function buildHeadline(dimensions: ReadinessDimension[]): string {
   const needsAttention = dimensions.filter((d) => d.level === "needs_attention").length;
-  const unknowns = dimensions.filter((d) => d.level === "unknown").length;
+  // BMBE is opt-in and unscreened-by-default for every business; that
+  // default UNKNOWN must not read as "something you still need to answer"
+  // the way an unconfirmed location does. Its needs_attention case (an
+  // expired certificate) is a genuine actionable item and still counts.
+  const unknowns = dimensions.filter((d) => d.level === "unknown" && d.key !== "bmbe").length;
   const notStarted = dimensions.filter((d) => d.level === "not_started").length;
 
   if (notStarted > 0) {
