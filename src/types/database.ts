@@ -346,6 +346,20 @@ export type BusinessBmbeStatusRow = {
   updated_at: string;
 }
 
+// --- M4: Stocks & Operations (smallest vertical slice) ----------------------
+
+export type BusinessStockItemRow = {
+  business_id: string;
+  item_name: string;
+  current_quantity: number | null;
+  minimum_quantity: number | null;
+  supplier_name: string | null;
+  supplier_lead_time_days: number | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
@@ -386,6 +400,7 @@ export interface Database {
       requirement_dependencies: ReadOnly<RequirementDependencyRow>;
       requirement_status: ReadOnly<RequirementStatusRow>;
       business_bmbe_status: ReadOnly<BusinessBmbeStatusRow>;
+      business_stock_items: ReadOnly<BusinessStockItemRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -488,6 +503,18 @@ export interface Database {
       current_server_time: {
         Args: Record<string, never>;
         Returns: string;
+      };
+      save_stock_item: {
+        Args: {
+          p_business_id: string;
+          p_item_name: string;
+          p_expected_version: number;
+          p_current_quantity: number | null;
+          p_minimum_quantity: number | null;
+          p_supplier_name: string | null;
+          p_supplier_lead_time_days: number | null;
+        };
+        Returns: BusinessStockItemRow;
       };
     };
     Enums: Record<string, never>;
