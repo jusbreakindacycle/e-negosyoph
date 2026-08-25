@@ -25,13 +25,19 @@ import type {
 } from "../types";
 import type { RequirementWithStatus } from "../requirements/types";
 import type { BmbeEligibilityStatus } from "../bmbe/types";
+import type { StockItemRecord } from "../operations/types";
+import { assessStockAttention } from "../operations/stock";
 
-export const READINESS_VERSION = "readiness@1.2.0";
+export const READINESS_VERSION = "readiness@1.3.0";
 
 export interface BmbeReadinessInput {
   status: BmbeEligibilityStatus;
   /** From screenBmbeEligibility(facts).missingFacts -- only meaningful when status is 'unknown'. */
   missingFacts: readonly string[];
+}
+
+export interface StockReadinessInput {
+  items: readonly StockItemRecord[];
 }
 
 function dimension(
@@ -53,6 +59,7 @@ export function assessReadiness(
   facts: BusinessFacts,
   requirementsWithStatus: readonly RequirementWithStatus[] = [],
   bmbe: BmbeReadinessInput | null = null,
+  stock: StockReadinessInput | null = null,
 ): BusinessReadiness {
   const dimensions: ReadinessDimension[] = [];
 
@@ -319,6 +326,52 @@ export function assessReadiness(
     dimensions.push(dimension("bmbe", level, detail));
   }
 
+  // --- operations (stock) --------------------------------------------
+  // Opt-in and free-standing, same reasoning as BMBE above: a business that
+  // has never tracked a stock item is UNKNOWN, not "not_started" -- there
+  // is no onboarding step that requires it.
+  if (!stock || stock.items.length === 0) {
+    dimensions.push(
+      dimension(
+        "operations",
+        "unknown",
+        "You haven't tracked any stock items yet. It's optional -- tracking one lets the app tell you when it's running low.",
+        [],
+      ),
+    );
+  } else {
+    const levels = stock.items.map((item) => assessStockAttention(item).level);
+    const total = levels.length;
+    const low = levels.filter((level) => level === "low").length;
+    const needsFacts = levels.filter((level) => level === "unknown").length;
+
+    if (low > 0) {
+      dimensions.push(
+        dimension(
+          "operations",
+          "needs_attention",
+          `${low} of ${total} tracked stock item${total === 1 ? "" : "s"} ${low === 1 ? "is" : "are"} running low.`,
+        ),
+      );
+    } else if (needsFacts > 0) {
+      dimensions.push(
+        dimension(
+          "operations",
+          "in_progress",
+          `${needsFacts} of ${total} tracked stock item${total === 1 ? "" : "s"} still need${needsFacts === 1 ? "s" : ""} a current quantity and minimum before the app can tell whether it needs attention.`,
+        ),
+      );
+    } else {
+      dimensions.push(
+        dimension(
+          "operations",
+          "ready",
+          `All ${total} tracked stock item${total === 1 ? "" : "s"} are above the minimum you set.`,
+        ),
+      );
+    }
+  }
+
   return { dimensions, headline: buildHeadline(dimensions) };
 }
 
@@ -328,11 +381,14 @@ export function assessReadiness(
  */
 function buildHeadline(dimensions: ReadinessDimension[]): string {
   const needsAttention = dimensions.filter((d) => d.level === "needs_attention").length;
-  // BMBE is opt-in and unscreened-by-default for every business; that
-  // default UNKNOWN must not read as "something you still need to answer"
-  // the way an unconfirmed location does. Its needs_attention case (an
-  // expired certificate) is a genuine actionable item and still counts.
-  const unknowns = dimensions.filter((d) => d.level === "unknown" && d.key !== "bmbe").length;
+  // BMBE and operations (stock) are both opt-in and unscreened/untracked by
+  // default for every business; that default UNKNOWN must not read as
+  // "something you still need to answer" the way an unconfirmed location
+  // does. Their needs_attention cases (an expired certificate, low stock)
+  // are genuine actionable items and still count.
+  const unknowns = dimensions.filter(
+    (d) => d.level === "unknown" && d.key !== "bmbe" && d.key !== "operations",
+  ).length;
   const notStarted = dimensions.filter((d) => d.level === "not_started").length;
 
   if (notStarted > 0) {

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildActions } from "@/domain/actions/actions";
 import { assessReadiness } from "@/domain/readiness/readiness";
 import type { BusinessFacts } from "@/domain/types";
+import type { StockItemRecord } from "@/domain/operations/types";
 
 /**
  * Readiness and next actions are what the owner actually reads. These tests
@@ -216,5 +217,78 @@ describe("buildActions — adaptive to answers", () => {
     expect(ids).not.toContain("registration.business_name");
     // Something must still be offered rather than an empty screen.
     expect(ids).toContain("review.profile");
+  });
+});
+
+function stockItem(overrides: Partial<StockItemRecord> = {}): StockItemRecord {
+  return {
+    businessId: COMPLETE.businessId,
+    itemName: "Cooking oil",
+    currentQuantity: null,
+    minimumQuantity: null,
+    supplierName: null,
+    supplierLeadTimeDays: null,
+    version: 1,
+    ...overrides,
+  };
+}
+
+describe("assessReadiness — operations (stock)", () => {
+  it("reports UNKNOWN, not not_started, when stock has never been loaded", () => {
+    const readiness = assessReadiness(COMPLETE);
+    const operations = readiness.dimensions.find((d) => d.key === "operations");
+    expect(operations?.level).toBe("unknown");
+  });
+
+  it("does not let an untouched stock dimension count toward the headline's unknown tally", () => {
+    const readiness = assessReadiness(COMPLETE, [], null, { items: [] });
+    expect(readiness.headline).not.toMatch(/we still need/i);
+  });
+
+  it("reports needs_attention when a tracked item is low", () => {
+    const readiness = assessReadiness(COMPLETE, [], null, {
+      items: [stockItem({ currentQuantity: 2, minimumQuantity: 10 })],
+    });
+    const operations = readiness.dimensions.find((d) => d.key === "operations");
+    expect(operations?.level).toBe("needs_attention");
+  });
+
+  it("reports ready when every tracked item is above its minimum", () => {
+    const readiness = assessReadiness(COMPLETE, [], null, {
+      items: [stockItem({ currentQuantity: 25, minimumQuantity: 10 })],
+    });
+    const operations = readiness.dimensions.find((d) => d.key === "operations");
+    expect(operations?.level).toBe("ready");
+  });
+});
+
+describe("buildActions — operations (stock)", () => {
+  it("does not add a stock action when stockItems was never passed (not yet loaded)", () => {
+    const ids = buildActions(COMPLETE).map((a) => a.id);
+    expect(ids).not.toContain("stock.track_item");
+  });
+
+  it("surfaces '<n> items are running low' as a next-action once stock is loaded", () => {
+    const items = [
+      stockItem({ itemName: "Cooking oil", currentQuantity: 1, minimumQuantity: 10 }),
+      stockItem({ itemName: "Rice", currentQuantity: 2, minimumQuantity: 20 }),
+      stockItem({ itemName: "Sugar", currentQuantity: 1, minimumQuantity: 5 }),
+    ];
+    const actions = buildActions(COMPLETE, [], null, items);
+    const stockAction = actions.find((a) => a.id === "stock.attention");
+    expect(stockAction?.title).toBe("3 items are running low");
+    expect(stockAction?.domain).toBe("operations");
+  });
+
+  it("carries the business id and route on the stock action", () => {
+    const actions = buildActions(
+      COMPLETE,
+      [],
+      null,
+      [stockItem({ currentQuantity: 1, minimumQuantity: 10 })],
+    );
+    const stockAction = actions.find((a) => a.id === "stock.attention");
+    expect(stockAction?.businessId).toBe(COMPLETE.businessId);
+    expect(stockAction?.route).toBe("/business/stock");
   });
 });

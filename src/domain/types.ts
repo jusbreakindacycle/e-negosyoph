@@ -143,7 +143,8 @@ export type ReadinessDimensionKey =
   | "registration"
   | "local_requirements"
   | "tax_setup"
-  | "bmbe";
+  | "bmbe"
+  | "operations";
 
 export interface ReadinessDimension {
   key: ReadinessDimensionKey;
@@ -188,7 +189,7 @@ export type AuthorizedActor =
 export interface ActionCandidate {
   id: string;
   businessId: string;
-  domain: "onboarding" | "classification" | "location" | "registration" | "compliance";
+  domain: "onboarding" | "classification" | "location" | "registration" | "compliance" | "operations";
   title: string;
   /** WHY this matters, in the owner's terms. Never omitted. */
   reason: string;

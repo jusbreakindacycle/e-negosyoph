@@ -38,8 +38,10 @@ import type { RequirementWithStatus } from "../requirements/types";
 import { buildRequirementActions } from "../requirements/actions";
 import type { BmbeEligibilityStatus, BmbeStatusRecord } from "../bmbe/types";
 import { buildBmbeActions } from "../bmbe/actions";
+import type { StockItemRecord } from "../operations/types";
+import { buildStockActions } from "../operations/actions";
 
-export const ACTIONS_VERSION = "actions@1.2.0";
+export const ACTIONS_VERSION = "actions@1.3.0";
 
 /**
  * Navigational references only. Each is the official site of the office that
@@ -79,6 +81,7 @@ export function buildActions(
   facts: BusinessFacts,
   requirementsWithStatus: readonly RequirementWithStatus[] = [],
   bmbe: BmbeActionsInput | null = null,
+  stockItems: readonly StockItemRecord[] | null = null,
 ): ActionCandidate[] {
   const actions: ActionCandidate[] = [];
   const { businessId, state } = facts;
@@ -295,6 +298,16 @@ export function buildActions(
         bmbe.lifecycleStatus,
         bmbe.missingFacts,
       )) {
+        actions.push(action);
+      }
+    }
+
+    // Stock tracking is opt-in, same as BMBE, and never blocks
+    // profileComplete or suppresses review.profile below on its own. Null
+    // (not yet loaded) is distinct from an empty array (loaded, nothing
+    // tracked) -- only the latter produces the track-an-item invite.
+    if (stockItems) {
+      for (const action of buildStockActions(businessId, stockItems)) {
         actions.push(action);
       }
     }

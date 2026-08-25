@@ -5,11 +5,12 @@ import { router } from "expo-router";
 import { buildActions } from "@/domain/actions/actions";
 import type { BmbeActionsInput } from "@/domain/actions/actions";
 import { assessReadiness } from "@/domain/readiness/readiness";
-import type { BmbeReadinessInput } from "@/domain/readiness/readiness";
+import type { BmbeReadinessInput, StockReadinessInput } from "@/domain/readiness/readiness";
 import { applicableRequirements, attachRequirementStatus } from "@/domain/requirements/graph";
 import { screenBmbeEligibility, deriveBmbeLifecycleStatus } from "@/domain/bmbe/screening";
 import type { ActionCandidate, ReadinessDimension, ReadinessLevel } from "@/domain/types";
 import type { RequirementWithStatus } from "@/domain/requirements/types";
+import type { StockItemRecord } from "@/domain/operations/types";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useBusiness } from "@/features/businesses/BusinessProvider";
 import {
@@ -18,6 +19,7 @@ import {
   listRequirementStatuses,
 } from "@/features/requirements/api";
 import { loadBmbeStatus, loadServerTime } from "@/features/bmbe/api";
+import { listStockItems } from "@/features/operations/api";
 import {
   Banner,
   Body,
@@ -142,13 +144,41 @@ export default function Home() {
     };
   }, [facts]);
 
+  // Same reasoning as the requirement catalogue and BMBE above: loaded
+  // separately, null while loading (or on failure) so buildActions/
+  // assessReadiness can tell "not loaded yet" apart from "loaded, nothing
+  // tracked" -- only the latter should offer the track-an-item invite.
+  const [stockItems, setStockItems] = useState<StockItemRecord[] | null>(null);
+
+  useEffect(() => {
+    if (!facts) {
+      queueMicrotask(() => setStockItems(null));
+      return;
+    }
+
+    let active = true;
+
+    listStockItems(facts.businessId)
+      .then((items) => {
+        if (active) setStockItems(items);
+      })
+      .catch(() => {
+        if (active) setStockItems(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [facts]);
+
   const derived = useMemo(() => {
     if (!facts) return null;
+    const stockReadiness: StockReadinessInput | null = stockItems ? { items: stockItems } : null;
     return {
-      readiness: assessReadiness(facts, requirementsWithStatus, bmbeReadiness),
-      actions: buildActions(facts, requirementsWithStatus, bmbe),
+      readiness: assessReadiness(facts, requirementsWithStatus, bmbeReadiness, stockReadiness),
+      actions: buildActions(facts, requirementsWithStatus, bmbe, stockItems),
     };
-  }, [facts, requirementsWithStatus, bmbe, bmbeReadiness]);
+  }, [facts, requirementsWithStatus, bmbe, bmbeReadiness, stockItems]);
 
   if (loading && !facts) {
     return (
@@ -331,6 +361,7 @@ const DIMENSION_LABELS: Record<ReadinessDimension["key"], string> = {
   local_requirements: "Local requirements",
   tax_setup: "Tax setup",
   bmbe: "BMBE",
+  operations: "Stock",
 };
 
 function DimensionRow({ dimension }: { dimension: ReadinessDimension }) {
